@@ -157,9 +157,7 @@ const style: Style = {
           size: 14,
           placement: 'point',
           wrap: 100,
-          vendorOptions: {
-            group: 'true'
-          }
+          group: true
         }
       ]
     }

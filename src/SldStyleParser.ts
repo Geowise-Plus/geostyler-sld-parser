@@ -63,14 +63,58 @@ import {
   merge,
   numberExpression,
   sldNumberOperatorOrFunctionOrTextToGeostyler,
-  takeVendorOption,
+  marginToVendorOption,
   vendorOptionToBoolean,
-  vendorOptionToNumber
+  vendorOptionToGraphicResize,
+  vendorOptionToMargin,
+  vendorOptionToNumber,
+  vendorOptionToNumbers
 } from './Util/SldUtil';
 
 const SLD_VERSIONS = ['1.0.0', '1.1.0'] as const;
 
 export type SldVersion = (typeof SLD_VERSIONS)[number];
+
+type GeoServerTextOption = {
+  vendorOption: string;
+  property: keyof TextSymbolizer;
+  /** Returns undefined when the text is not a literal of the expected type, e.g. a `${...}` expression. */
+  read: (value: string) => unknown;
+  /** Returns undefined when the property value cannot be written as a VendorOption, e.g. a function. */
+  write?: (value: any) => string | undefined;
+};
+
+/** The GeoServer TextSymbolizer VendorOptions and the geostyler-style property each one maps to. */
+const GEOSERVER_TEXT_OPTIONS: GeoServerTextOption[] = [
+  { vendorOption: 'autoWrap', property: 'wrap', read: vendorOptionToNumber },
+  {
+    vendorOption: 'conflictResolution',
+    property: 'allowOverlap',
+    read: value => {
+      const conflictResolution = vendorOptionToBoolean(value);
+      return isNil(conflictResolution) ? undefined : !conflictResolution;
+    },
+    write: allowOverlap => `${!allowOverlap}`
+  },
+  // GeoServer renders the repeat VendorOption, not the SE 1.1 Gap, so it wins over the Gap.
+  { vendorOption: 'repeat', property: 'repeat', read: vendorOptionToNumber },
+  { vendorOption: 'maxAngleDelta', property: 'maxAngle', read: vendorOptionToNumber },
+  { vendorOption: 'forceLeftToRight', property: 'keepUpright', read: vendorOptionToBoolean },
+  { vendorOption: 'group', property: 'group', read: vendorOptionToBoolean },
+  { vendorOption: 'labelAllGroup', property: 'labelAllGroup', read: vendorOptionToBoolean },
+  { vendorOption: 'spaceAround', property: 'spaceAround', read: vendorOptionToNumber },
+  { vendorOption: 'maxDisplacement', property: 'maxDisplacement', read: vendorOptionToNumber },
+  { vendorOption: 'partials', property: 'partials', read: vendorOptionToBoolean },
+  { vendorOption: 'followLine', property: 'followLine', read: vendorOptionToBoolean },
+  { vendorOption: 'goodnessOfFit', property: 'goodnessOfFit', read: vendorOptionToNumber },
+  { vendorOption: 'graphic-resize', property: 'graphicResize', read: vendorOptionToGraphicResize },
+  {
+    vendorOption: 'graphic-margin',
+    property: 'graphicMargin',
+    read: vendorOptionToMargin,
+    write: marginToVendorOption
+  }
+];
 
 /** GeoServer allows VendorOptions and mix some SLD versions */
 export const sldEnvGeoServer = 'GeoServer';
@@ -881,7 +925,6 @@ export class SldStyleParser implements StyleParser<string> {
     }
 
     this.addGeometrySymbolizerFromSld(pointSymbolizer, sldPointSymbolizer);
-    this.addVendorOptionsFromSld(pointSymbolizer, getVendorOptions(sldPointSymbolizer));
     return pointSymbolizer;
   }
 
@@ -962,7 +1005,6 @@ export class SldStyleParser implements StyleParser<string> {
     }
 
     this.addGeometrySymbolizerFromSld(lineSymbolizer, sldLineSymbolizer);
-    this.addVendorOptionsFromSld(lineSymbolizer, getVendorOptions(sldLineSymbolizer));
     return lineSymbolizer;
   }
 
@@ -1079,10 +1121,7 @@ export class SldStyleParser implements StyleParser<string> {
 
   /**
    * Read the GeoServer extensions of a SLD TextSymbolizer: the Graphic (e.g. a shield),
-   * the Priority and the VendorOptions.
-   *
-   * VendorOptions with an equivalent geostyler-style property are mapped to it,
-   * all others are kept as they are in `vendorOptions`.
+   * the Priority and the VendorOptions listed in GEOSERVER_TEXT_OPTIONS.
    *
    * @param textSymbolizer The geostyler-style TextSymbolizer to complete.
    * @param sldTextSymbolizer The SLD TextSymbolizer.
@@ -1105,41 +1144,12 @@ export class SldStyleParser implements StyleParser<string> {
     }
 
     const vendorOptions = getVendorOptions(sldTextSymbolizer);
-    const wrap = takeVendorOption(vendorOptions, 'autoWrap', vendorOptionToNumber);
-    if (!isNil(wrap)) {
-      textSymbolizer.wrap = wrap;
-    }
-    const conflictResolution = takeVendorOption(vendorOptions, 'conflictResolution', vendorOptionToBoolean);
-    if (!isNil(conflictResolution)) {
-      textSymbolizer.allowOverlap = !conflictResolution;
-    }
-    // GeoServer renders the repeat VendorOption, not the SE 1.1 Gap, so it wins over the Gap.
-    const repeat = takeVendorOption(vendorOptions, 'repeat', vendorOptionToNumber);
-    if (!isNil(repeat)) {
-      textSymbolizer.repeat = repeat;
-    }
-    const maxAngle = takeVendorOption(vendorOptions, 'maxAngleDelta', vendorOptionToNumber);
-    if (!isNil(maxAngle)) {
-      textSymbolizer.maxAngle = maxAngle;
-    }
-    const keepUpright = takeVendorOption(vendorOptions, 'forceLeftToRight', vendorOptionToBoolean);
-    if (!isNil(keepUpright)) {
-      textSymbolizer.keepUpright = keepUpright;
-    }
-    this.addVendorOptionsFromSld(textSymbolizer, vendorOptions);
-  }
-
-  /**
-   * Keep the GeoServer VendorOptions that have no geostyler-style property,
-   * so they are written back unchanged.
-   *
-   * @param symbolizer The geostyler-style Symbolizer.
-   * @param vendorOptions The VendorOptions which were not mapped to a property.
-   */
-  addVendorOptionsFromSld(symbolizer: BaseSymbolizer, vendorOptions: Record<string, string>) {
-    if (this.isSldEnv(sldEnvGeoServer) && Object.keys(vendorOptions).length > 0) {
-      symbolizer.vendorOptions = vendorOptions;
-    }
+    GEOSERVER_TEXT_OPTIONS.forEach(({ vendorOption, property, read }) => {
+      const value = isNil(vendorOptions[vendorOption]) ? undefined : read(vendorOptions[vendorOption]);
+      if (value !== undefined) {
+        Object.assign(textSymbolizer, { [property]: value });
+      }
+    });
   }
 
   /**
@@ -1286,12 +1296,11 @@ export class SldStyleParser implements StyleParser<string> {
         { PointSymbolizer: graphicFill }
       );
     }
-    const vendorOptions = getVendorOptions(sldFillSymbolizer);
     if (this.isSldEnv(sldEnvGeoServer)) {
-      const graphicFillPadding = takeVendorOption(vendorOptions, 'graphic-margin', value => value.split(/\s/));
+      const graphicMargin = getVendorOptions(sldFillSymbolizer)['graphic-margin'];
+      const graphicFillPadding = isNil(graphicMargin) ? undefined : vendorOptionToNumbers(graphicMargin);
       if (!isNil(graphicFillPadding)) {
-        fillSymbolizer.graphicFillPadding = graphicFillPadding.map(numberExpression) as
-          FillSymbolizer['graphicFillPadding'];
+        fillSymbolizer.graphicFillPadding = graphicFillPadding as FillSymbolizer['graphicFillPadding'];
       }
     }
     if (!isNil(color)) {
@@ -1327,7 +1336,6 @@ export class SldStyleParser implements StyleParser<string> {
     //   fillSymbolizer.outlineDashOffset = Number(outlineDashOffset);
     // }
     this.addGeometrySymbolizerFromSld(fillSymbolizer, sldFillSymbolizer);
-    this.addVendorOptionsFromSld(fillSymbolizer, vendorOptions);
     return fillSymbolizer;
   }
 
@@ -2104,7 +2112,6 @@ export class SldStyleParser implements StyleParser<string> {
       if (sldSymbolizer && sldSymb) {
         // move the pseudo-property 'uom' to an attribute if required
         this.moveUomEntryToAttributes(sldSymbolizer, sldSymb);
-        this.addSldVendorOptions(sldSymb, symb);
       }
       sldSymbolizers.push(sldSymbolizer);
     });
@@ -2815,8 +2822,7 @@ export class SldStyleParser implements StyleParser<string> {
 
   /**
    * Push the GeoServer extensions of a TextSymbolizer, in the order of the GeoServer
-   * SLD schema: Graphic, Priority and the VendorOptions mapped from geostyler-style
-   * properties. The remaining `vendorOptions` are added by addSldVendorOptions.
+   * SLD schema: Graphic, Priority and the VendorOptions listed in GEOSERVER_TEXT_OPTIONS.
    *
    * @param sldTextSymbolizer The SLD TextSymbolizer elements to complete.
    * @param textSymbolizer A geostyler-style TextSymbolizer.
@@ -2835,40 +2841,13 @@ export class SldStyleParser implements StyleParser<string> {
         [this.getTagName('Priority')]: geoStylerFunctionOrTextToSld(textSymbolizer.priority)
       });
     }
-    if (textSymbolizer.wrap) {
-      this.pushGeoServerVendorOption(sldTextSymbolizer, 'autoWrap', `${textSymbolizer.wrap}`);
-    }
-    if (typeof textSymbolizer.allowOverlap === 'boolean') {
-      this.pushGeoServerVendorOption(sldTextSymbolizer, 'conflictResolution', `${!textSymbolizer.allowOverlap}`);
-    }
-    if (isNumber(textSymbolizer.repeat)) {
-      this.pushGeoServerVendorOption(sldTextSymbolizer, 'repeat', `${textSymbolizer.repeat}`);
-    }
-    if (isNumber(textSymbolizer.maxAngle)) {
-      this.pushGeoServerVendorOption(sldTextSymbolizer, 'maxAngleDelta', `${textSymbolizer.maxAngle}`);
-    }
-    if (typeof textSymbolizer.keepUpright === 'boolean') {
-      this.pushGeoServerVendorOption(sldTextSymbolizer, 'forceLeftToRight', `${textSymbolizer.keepUpright}`);
-    }
-  }
-
-  /**
-   * Push the `vendorOptions` of a geostyler-style Symbolizer as GeoServer VendorOptions.
-   * An option already written from a geostyler-style property is not written twice,
-   * the property wins.
-   *
-   * @param sldSymbolizerProperties The SLD Symbolizer elements to complete.
-   * @param symbolizer A geostyler-style Symbolizer.
-   */
-  addSldVendorOptions(sldSymbolizerProperties: any[], symbolizer: Symbolizer) {
-    if (!('vendorOptions' in symbolizer) || !symbolizer.vendorOptions) {
-      return;
-    }
-    const written = getChildren(sldSymbolizerProperties, this.getTagName('VendorOption'))
-      .map(vendorOption => getAttribute(vendorOption, 'name'));
-    Object.entries(symbolizer.vendorOptions)
-      .filter(([name]) => !written.includes(name))
-      .forEach(([name, value]) => this.pushGeoServerVendorOption(sldSymbolizerProperties, name, value));
+    GEOSERVER_TEXT_OPTIONS.forEach(({ vendorOption, property, write = String }) => {
+      const value = textSymbolizer[property];
+      const text = isNil(value) || isGeoStylerFunction(value) ? undefined : write(value);
+      if (!isNil(text)) {
+        this.pushGeoServerVendorOption(sldTextSymbolizer, vendorOption, text);
+      }
+    });
   }
 
   /**

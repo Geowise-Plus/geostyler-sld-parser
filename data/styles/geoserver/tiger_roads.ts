@@ -62,9 +62,7 @@ const style: Style = {
           fontWeight: 'bold',
           size: 14,
           placement: 'line',
-          vendorOptions: {
-            group: 'true'
-          }
+          group: true
         }
       ]
     }

@@ -4,10 +4,13 @@ import {
   deconcatenateSldElements,
   getVendorOptions,
   isNil,
+  marginToVendorOption,
   sldNumberOperatorOrFunctionOrTextToGeostyler,
-  takeVendorOption,
   vendorOptionToBoolean,
-  vendorOptionToNumber
+  vendorOptionToGraphicResize,
+  vendorOptionToMargin,
+  vendorOptionToNumber,
+  vendorOptionToNumbers
 } from './SldUtil';
 
 describe('isNil', () => {
@@ -96,24 +99,6 @@ describe('getVendorOptions', () => {
   });
 });
 
-describe('takeVendorOption', () => {
-  it('removes a VendorOption whose value converts', () => {
-    const vendorOptions = { repeat: '400', group: 'yes' };
-    expect(takeVendorOption(vendorOptions, 'repeat', vendorOptionToNumber)).toBe(400);
-    expect(vendorOptions).toEqual({ group: 'yes' });
-  });
-
-  it('keeps a VendorOption whose value does not convert', () => {
-    const vendorOptions = { autoWrap: '${if_then_else(a, 150, 80)}' };
-    expect(takeVendorOption(vendorOptions, 'autoWrap', vendorOptionToNumber)).toBeUndefined();
-    expect(vendorOptions).toEqual({ autoWrap: '${if_then_else(a, 150, 80)}' });
-  });
-
-  it('returns undefined for a missing VendorOption', () => {
-    expect(takeVendorOption({}, 'repeat', vendorOptionToNumber)).toBeUndefined();
-  });
-});
-
 describe('vendorOptionToNumber', () => {
   it('converts numeric text only', () => {
     expect(vendorOptionToNumber('0')).toBe(0);
@@ -123,10 +108,60 @@ describe('vendorOptionToNumber', () => {
   });
 });
 
+describe('vendorOptionToNumbers', () => {
+  it('converts whitespace separated numbers', () => {
+    expect(vendorOptionToNumbers('2')).toEqual([2]);
+    expect(vendorOptionToNumbers(' 2  4 ')).toEqual([2, 4]);
+  });
+
+  it('returns undefined when a part is not numeric', () => {
+    expect(vendorOptionToNumbers('2 ${margin}')).toBeUndefined();
+    expect(vendorOptionToNumbers('')).toBeUndefined();
+  });
+});
+
 describe('vendorOptionToBoolean', () => {
-  it('converts true and false only', () => {
+  it('converts true, false, yes and no like GeoServer', () => {
     expect(vendorOptionToBoolean('true')).toBe(true);
-    expect(vendorOptionToBoolean('false')).toBe(false);
-    expect(vendorOptionToBoolean('yes')).toBeUndefined();
+    expect(vendorOptionToBoolean('yes')).toBe(true);
+    expect(vendorOptionToBoolean('FALSE')).toBe(false);
+    expect(vendorOptionToBoolean('no')).toBe(false);
+    expect(vendorOptionToBoolean('1')).toBeUndefined();
+    expect(vendorOptionToBoolean('${group}')).toBeUndefined();
+  });
+});
+
+describe('vendorOptionToGraphicResize', () => {
+  it('converts the graphic-resize values in any case', () => {
+    expect(vendorOptionToGraphicResize('stretch')).toBe('stretch');
+    expect(vendorOptionToGraphicResize('PROPORTIONAL')).toBe('proportional');
+    expect(vendorOptionToGraphicResize('fit')).toBeUndefined();
+  });
+});
+
+describe('vendorOptionToMargin', () => {
+  it('expands one to four values like the CSS margin', () => {
+    expect(vendorOptionToMargin('2')).toEqual([2, 2, 2, 2]);
+    expect(vendorOptionToMargin('2 4')).toEqual([2, 4, 2, 4]);
+    expect(vendorOptionToMargin('1 2 3')).toEqual([1, 2, 3, 2]);
+    expect(vendorOptionToMargin('1 2 3 4')).toEqual([1, 2, 3, 4]);
+  });
+
+  it('returns undefined for a value that is not one to four numbers', () => {
+    expect(vendorOptionToMargin('2 ${margin}')).toBeUndefined();
+    expect(vendorOptionToMargin('1 2 3 4 5')).toBeUndefined();
+  });
+});
+
+describe('marginToVendorOption', () => {
+  it('writes the shortest form', () => {
+    expect(marginToVendorOption([2, 2, 2, 2])).toBe('2');
+    expect(marginToVendorOption([2, 4, 2, 4])).toBe('2 4');
+    expect(marginToVendorOption([1, 2, 3, 2])).toBe('1 2 3');
+    expect(marginToVendorOption([1, 2, 3, 4])).toBe('1 2 3 4');
+  });
+
+  it('returns undefined when a margin is a function', () => {
+    expect(marginToVendorOption([2, { name: 'property', args: ['margin'] } as any, 2, 4])).toBeUndefined();
   });
 });

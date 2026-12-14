@@ -27,15 +27,13 @@ const style: Style = {
           priority: 2000,
           allowOverlap: false,
           repeat: 400,
-          vendorOptions: {
-            group: 'yes',
-            labelAllGroup: 'false',
-            maxDisplacement: '40',
-            spaceAround: '6',
-            partials: 'false',
-            'graphic-resize': 'stretch',
-            'graphic-margin': '2 4'
-          }
+          group: true,
+          labelAllGroup: false,
+          maxDisplacement: 40,
+          spaceAround: 6,
+          partials: false,
+          graphicResize: 'stretch',
+          graphicMargin: [2, 4, 2, 4]
         }
       ]
     },
@@ -60,10 +58,7 @@ const style: Style = {
           allowOverlap: true,
           maxAngle: 25,
           keepUpright: false,
-          vendorOptions: {
-            followLine: 'true',
-            charSpacing: '1'
-          }
+          followLine: true
         }
       ]
     },
@@ -74,11 +69,7 @@ const style: Style = {
           kind: 'Text',
           label: '{{area_name}}',
           color: '#000000',
-          vendorOptions: {
-            goodnessOfFit: '0.3',
-            polygonAlign: 'mbr',
-            autoWrap: '${if_then_else(greaterThan(area, 1000), 150, 80)}'
-          }
+          goodnessOfFit: 0.3
         }
       ]
     }

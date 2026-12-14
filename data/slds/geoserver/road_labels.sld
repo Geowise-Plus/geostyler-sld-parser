@@ -44,7 +44,7 @@
             <Priority>
               <ogc:Literal>2000</ogc:Literal>
             </Priority>
-            <VendorOption name="group">yes</VendorOption>
+            <VendorOption name="group">true</VendorOption>
             <VendorOption name="labelAllGroup">false</VendorOption>
             <VendorOption name="repeat">400</VendorOption>
             <VendorOption name="maxDisplacement">40</VendorOption>
@@ -84,7 +84,6 @@
             <VendorOption name="maxAngleDelta">25</VendorOption>
             <VendorOption name="forceLeftToRight">false</VendorOption>
             <VendorOption name="conflictResolution">false</VendorOption>
-            <VendorOption name="charSpacing">1</VendorOption>
           </TextSymbolizer>
         </Rule>
         <Rule>
@@ -97,8 +96,6 @@
               <CssParameter name="fill">#000000</CssParameter>
             </Fill>
             <VendorOption name="goodnessOfFit">0.3</VendorOption>
-            <VendorOption name="polygonAlign">mbr</VendorOption>
-            <VendorOption name="autoWrap">${if_then_else(greaterThan(area, 1000), 150, 80)}</VendorOption>
           </TextSymbolizer>
         </Rule>
       </FeatureTypeStyle>

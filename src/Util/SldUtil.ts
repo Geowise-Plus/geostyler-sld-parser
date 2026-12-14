@@ -4,7 +4,9 @@ import {
   GeoStylerFunction,
   GeoStylerNumberFunction,
   isGeoStylerFunction,
-  isGeoStylerNumberFunction, Fcustom
+  isGeoStylerNumberFunction, Fcustom,
+  GraphicResizeType,
+  TextSymbolizer
 } from 'geostyler-style';
 import { SldVersion, ARITHMETIC_OPERATORS, type ArithmeticType } from '../SldStyleParser';
 
@@ -254,7 +256,7 @@ export function getVendorOptionValue(elements: any[], name: string): any {
 /**
  * Get all (GeoServer) VendorOptions of an element.
  *
- * The values are kept as text, so they can be written back unchanged.
+ * The values are kept as text: fast-xml-parser turns `2 4` into text but `0.2` into a number.
  *
  * @param elements An array of objects as created by the fast-xml-parser.
  * @returns The VendorOption values by name.
@@ -271,30 +273,6 @@ export function getVendorOptions(elements: any[]): Record<string, string> {
 }
 
 /**
- * Take a VendorOption out of the given VendorOptions, if its value can be converted.
- * A value that cannot be converted (e.g. a `${...}` expression) stays where it is.
- *
- * @param vendorOptions The VendorOption values by name.
- * @param name The name of the VendorOption.
- * @param convert Converts the text value, returns undefined if that is not possible.
- * @returns The converted value or undefined.
- */
-export function takeVendorOption<T>(
-  vendorOptions: Record<string, string>,
-  name: string,
-  convert: (value: string) => T | undefined
-): T | undefined {
-  if (isNil(vendorOptions[name])) {
-    return undefined;
-  }
-  const value = convert(vendorOptions[name]);
-  if (value !== undefined) {
-    delete vendorOptions[name];
-  }
-  return value;
-}
-
-/**
  * Convert the text value of a VendorOption to a number.
  *
  * @param value The text value.
@@ -306,19 +284,78 @@ export function vendorOptionToNumber(value: string): number | undefined {
 }
 
 /**
- * Convert the text value of a VendorOption to a boolean.
+ * Convert the text value of a VendorOption to a list of numbers separated by whitespace.
  *
  * @param value The text value.
- * @returns The boolean or undefined if the value is neither 'true' nor 'false'.
+ * @returns The numbers or undefined if any part is not numeric.
+ */
+export function vendorOptionToNumbers(value: string): number[] | undefined {
+  const numbers = value.trim().split(/\s+/).map(vendorOptionToNumber);
+  return numbers.every(isNumber) ? numbers as number[] : undefined;
+}
+
+/**
+ * Convert the text value of a VendorOption to a boolean, the way GeoServer reads it.
+ *
+ * @param value The text value.
+ * @returns The boolean or undefined if the value is none of true, false, yes or no.
  */
 export function vendorOptionToBoolean(value: string): boolean | undefined {
-  if (value === 'true') {
+  const text = value.trim().toLowerCase();
+  if (text === 'true' || text === 'yes') {
     return true;
   }
-  if (value === 'false') {
+  if (text === 'false' || text === 'no') {
     return false;
   }
   return undefined;
+}
+
+/**
+ * Convert the text value of the graphic-resize VendorOption.
+ *
+ * @param value The text value.
+ * @returns The GraphicResizeType or undefined if the value is not one.
+ */
+export function vendorOptionToGraphicResize(value: string): GraphicResizeType | undefined {
+  const text = value.trim().toLowerCase();
+  return ['none', 'proportional', 'stretch'].includes(text) ? text as GraphicResizeType : undefined;
+}
+
+/**
+ * Convert the text value of the graphic-margin VendorOption, which has one to four values
+ * like the CSS margin, to the top, right, bottom and left margins.
+ *
+ * @param value The text value.
+ * @returns The four margins or undefined if the value is not one to four numbers.
+ */
+export function vendorOptionToMargin(value: string): TextSymbolizer['graphicMargin'] | undefined {
+  const numbers = vendorOptionToNumbers(value);
+  if (!numbers || numbers.length > 4) {
+    return undefined;
+  }
+  const [top, right = top, bottom = top, left = right] = numbers;
+  return [top, right, bottom, left];
+}
+
+/**
+ * Write the top, right, bottom and left margins as the shortest graphic-margin VendorOption.
+ *
+ * @param margin The four margins.
+ * @returns The text value or undefined if a margin is not a number.
+ */
+export function marginToVendorOption(margin: TextSymbolizer['graphicMargin']): string | undefined {
+  if (!margin?.every(isNumber)) {
+    return undefined;
+  }
+  const [top, right, bottom, left] = margin;
+  if (left !== right) {
+    return margin.join(' ');
+  }
+  if (bottom !== top) {
+    return `${top} ${right} ${bottom}`;
+  }
+  return top === right ? `${top}` : `${top} ${right}`;
 }
 
 /**
